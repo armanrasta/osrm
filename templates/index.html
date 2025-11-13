@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="utf-8">
+    <title>Route Finder - Live Map Display</title>
+    <script src="https://unpkg.com/htmx.org@1.9.6"></script>
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: Arial, sans-serif;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+        
+        .container {
+            display: grid;
+            grid-template-columns: 400px 1fr;
+            gap: 20px;
+            max-width: 1400px;
+            margin: 0 auto;
+            height: calc(100vh - 40px);
+        }
+        
+        .form-container {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 25px;
+            border-radius: 15px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            overflow-y: auto;
+        }
+        
+        .map-container {
+            height: 100%;
+            border-radius: 15px;
+            overflow: hidden;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+        }
+        
+        h1 {
+            color: white;
+            text-align: center;
+            margin-bottom: 10px;
+            font-size: 2.5em;
+        }
+        
+        .subtitle {
+            color: white;
+            text-align: center;
+            margin-bottom: 30px;
+            opacity: 0.9;
+        }
+        
+        .form-group {
+            margin-bottom: 20px;
+        }
+        
+        label {
+            display: block;
+            margin-bottom: 8px;
+            font-weight: bold;
+            color: #333;
+        }
+        
+        input {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid #e1e5e9;
+            border-radius: 8px;
+            font-size: 16px;
+            transition: border-color 0.3s;
+        }
+        
+        input:focus {
+            outline: none;
+            border-color: #007bff;
+        }
+        
+        button {
+            background: linear-gradient(135deg, #007bff, #0056b3);
+            color: white;
+            padding: 15px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            width: 100%;
+            font-size: 16px;
+            font-weight: bold;
+            transition: transform 0.2s;
+        }
+        
+        button:hover {
+            transform: translateY(-2px);
+        }
+        
+        .result {
+            margin-top: 25px;
+        }
+        
+        .control-buttons {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 10px;
+            margin-bottom: 20px;
+        }
+        
+        .control-btn {
+            background: #28a745;
+            color: white;
+            padding: 12px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 14px;
+        }
+        
+        .control-btn:hover {
+            background: #218838;
+        }
+        
+        .quick-coordinates {
+            margin-top: 25px;
+        }
+        
+        .coord-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        
+        .coord-btn {
+            background: #6c757d;
+            color: white;
+            padding: 10px;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+        }
+        
+        .coord-btn:hover {
+            background: #545b62;
+        }
+        
+        .loading {
+            display: none;
+            text-align: center;
+            padding: 20px;
+            color: #666;
+        }
+        
+        .spinner {
+            border: 3px solid #f3f3f3;
+            border-top: 3px solid #007bff;
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            animation: spin 1s linear infinite;
+            margin: 0 auto 10px;
+        }
+        
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        
+        .custom-div-icon {
+            background: transparent !important;
+            border: none !important;
+        }
+    </style>
+</head>
+<body>
+    <h1>🗺️ Live Route Finder</h1>
+    <p class="subtitle">Click on map to select points • Path shown automatically</p>
+
+    <div class="container">
+        <!-- Left Column - Form -->
+        <div class="form-container">
+            <div class="control-buttons">
+                <button type="button" class="control-btn" onclick="setStartFromMap()">
+                    🎯 Set Start from Map
+                </button>
+                <button type="button" class="control-btn" onclick="setEndFromMap()">
+                    📍 Set End from Map
+                </button>
+            </div>
+
+            <form 
+                hx-post="/get-route"
+                hx-target="#result"
+                hx-indicator="#loading"
+            >
+                <div class="form-group">
+                    <label>Starting Latitude:</label>
+                    <input type="number" step="any" name="start_lat" id="start_lat" value="35.6892" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Starting Longitude:</label>
+                    <input type="number" step="any" name="start_lng" id="start_lng" value="51.3890" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Endpoint Latitude:</label>
+                    <input type="number" step="any" name="end_lat" id="end_lat" value="35.8400" required>
+                </div>
+
+                <div class="form-group">
+                    <label>Endpoint Longitude:</label>
+                    <input type="number" step="any" name="end_lng" id="end_lng" value="50.9391" required>
+                </div>
+
+                <button type="submit">
+                    🚀 Find Route & Show on Map
+                </button>
+            </form>
+
+            <div id="loading" class="loading">
+                <div class="spinner"></div>
+                <p>Calculating route and updating map...</p>
+            </div>
+
+            <div id="result" class="result">
+                <!-- Results will appear here automatically -->
+                <div style="text-align: center; color: #666; padding: 20px;">
+                    Enter coordinates and click "Find Route" to see the path on map
+                </div>
+            </div>
+
+            <!-- Quick Coordinates -->
+            <div class="quick-coordinates">
+                <h3>Quick Test Coordinates</h3>
+                <div class="coord-grid">
+                    <button type="button" class="coord-btn" onclick="setCoordinates('tehran', 'karaj')">
+                        Tehran → Karaj
+                    </button>
+                    <button type="button" class="coord-btn" onclick="setCoordinates('tehran', 'isfahan')">
+                        Tehran → Isfahan
+                    </button>
+                    <button type="button" class="coord-btn" onclick="setCoordinates('tehran', 'shiraz')">
+                        Tehran → Shiraz
+                    </button>
+                    <button type="button" class="coord-btn" onclick="setCoordinates('tehran', 'mashhad')">
+                        Tehran → Mashhad
+                    </button>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right Column - Map -->
+        <div class="map-container" id="map"></div>
+    </div>
+
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script>
+        // Initialize map
+        var map = L.map('map').setView([35.6892, 51.3890], 10);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap contributors'
+        }).addTo(map);
+
+        // Make map available globally
+        window.map = map;
+        window.routeLayer = null;
+        window.startMarker = null;
+        window.endMarker = null;
+
+        // Variables for click handlers
+        let setStartMode = false;
+        let setEndMode = false;
+        let clickMarker = null;
+
+        // Map click handler
+        map.on('click', function(e) {
+            const lat = e.latlng.lat;
+            const lng = e.latlng.lng;
+            
+            // Remove previous click marker
+            if (clickMarker) {
+                map.removeLayer(clickMarker);
+            }
+            
+            // Add new marker at click location
+            clickMarker = L.marker([lat, lng])
+                .addTo(map)
+                .bindPopup(`📍 Clicked: ${lat.toFixed(6)}, ${lng.toFixed(6)}`)
+                .openPopup();
+            
+            // Update form fields based on mode
+            if (setStartMode) {
+                document.getElementById('start_lat').value = lat.toFixed(6);
+                document.getElementById('start_lng').value = lng.toFixed(6);
+                setStartMode = false;
+                showNotification(`Start point set to: ${lat.toFixed(6)}, ${lng.toFixed(6)}`, 'success');
+            } else if (setEndMode) {
+                document.getElementById('end_lat').value = lat.toFixed(6);
+                document.getElementById('end_lng').value = lng.toFixed(6);
+                setEndMode = false;
+                showNotification(`End point set to: ${lat.toFixed(6)}, ${lng.toFixed(6)}`, 'success');
+            }
+        });
+
+        // Function to set start from map
+        function setStartFromMap() {
+            setStartMode = true;
+            setEndMode = false;
+            showNotification('Click on the map to set START point', 'info');
+        }
+
+        // Function to set end from map
+        function setEndFromMap() {
+            setEndMode = true;
+            setStartMode = false;
+            showNotification('Click on the map to set END point', 'info');
+        }
+
+        // Quick coordinate presets
+        const coordinatePresets = {
+            'tehran': [35.6892, 51.3890],
+            'karaj': [35.8400, 50.9391],
+            'isfahan': [32.6546, 51.6680],
+            'shiraz': [29.5910, 52.5837],
+            'mashhad': [36.2605, 59.6168]
+        };
+
+        function setCoordinates(startCity, endCity) {
+            document.getElementById('start_lat').value = coordinatePresets[startCity][0];
+            document.getElementById('start_lng').value = coordinatePresets[startCity][1];
+            document.getElementById('end_lat').value = coordinatePresets[endCity][0];
+            document.getElementById('end_lng').value = coordinatePresets[endCity][1];
+            showNotification(`Coordinates set: ${startCity} → ${endCity}`, 'success');
+        }
+
+        // Notification function
+        function showNotification(message, type) {
+            const existingNotice = document.getElementById('temp-notice');
+            if (existingNotice) {
+                existingNotice.remove();
+            }
+
+            const notice = document.createElement('div');
+            notice.id = 'temp-notice';
+            notice.style.cssText = `
+                position: fixed;
+                top: 20px;
+                right: 20px;
+                padding: 15px 20px;
+                background: ${type === 'success' ? '#28a745' : '#17a2b8'};
+                color: white;
+                border-radius: 8px;
+                box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+                z-index: 1000;
+                font-weight: bold;
+            `;
+            notice.textContent = message;
+            document.body.appendChild(notice);
+
+            setTimeout(() => {
+                if (notice.parentNode) {
+                    notice.parentNode.removeChild(notice);
+                }
+            }, 3000);
+        }
+
+        // HTMX configuration
+        document.addEventListener('htmx:beforeRequest', function() {
+            document.getElementById('loading').style.display = 'block';
+        });
+
+        document.addEventListener('htmx:afterRequest', function() {
+            document.getElementById('loading').style.display = 'none';
+        });
+
+        // Add some sample markers on load
+        L.marker([35.6892, 51.3890]).addTo(map)
+            .bindPopup('<b>Tehran</b>')
+            .openPopup();
+            
+        L.marker([35.8400, 50.9391]).addTo(map)
+            .bindPopup('<b>Karaj</b>');
+    </script>
+</body>
+</html>
